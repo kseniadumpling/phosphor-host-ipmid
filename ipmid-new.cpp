@@ -248,45 +248,56 @@ message::Response::ptr executeIpmiCommandCommon(
 
     Cmd cmd = request->ctx->cmd;
     unsigned int key = makeCmdKey(keyCommon, cmd);
+    std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: key=0x%08x cmd=0x%02x\n", key, static_cast<uint8_t>(cmd));
     auto cmdIter = handlers.find(key);
     if (cmdIter != handlers.end())
     {
         // only return the filter response if the command is found
+        std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: Handler FOUND for key 0x%08x\n", key);
         if (filterResponse)
         {
             lg2::debug("request for NetFn/Cmd {NETFN}/{CMD} has been filtered",
                        "NETFN", lg2::hex, keyCommon, "CMD", lg2::hex, cmd);
+            std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: Command FILTERED\n");
             return filterResponse;
         }
         HandlerTuple& chosen = cmdIter->second;
         if (request->ctx->priv < std::get<Privilege>(chosen))
         {
+            std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: Insufficient privilege\n");
             return errorResponse(request, ccInsufficientPrivilege);
         }
+        std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: Invoking handler!\n");
         return std::get<HandlerBase::ptr>(chosen)->call(request);
     }
     else
     {
         unsigned int wildcard = makeCmdKey(keyCommon, cmdWildcard);
+        std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: Handler NOT found, trying wildcard key=0x%08x\n", wildcard);
         cmdIter = handlers.find(wildcard);
         if (cmdIter != handlers.end())
         {
             // only return the filter response if the command is found
+            std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: Wildcard handler FOUND\n");
             if (filterResponse)
             {
                 lg2::debug(
                     "request for NetFn/Cmd {NETFN}/{CMD} has been filtered",
                     "NETFN", lg2::hex, keyCommon, "CMD", lg2::hex, cmd);
+                std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: Command FILTERED (wildcard)\n");
                 return filterResponse;
             }
             HandlerTuple& chosen = cmdIter->second;
             if (request->ctx->priv < std::get<Privilege>(chosen))
             {
+                std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: Insufficient privilege (wildcard)\n");
                 return errorResponse(request, ccInsufficientPrivilege);
             }
+            std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: Invoking wildcard handler!\n");
             return std::get<HandlerBase::ptr>(chosen)->call(request);
         }
     }
+    std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: No handler found - returning ccInvalidCommand\n");
     return errorResponse(request, ccInvalidCommand);
 }
 
@@ -296,9 +307,12 @@ message::Response::ptr executeIpmiGroupCommand(message::Request::ptr request)
     uint8_t bytes;
     if (0 != request->payload.unpack(bytes))
     {
+        std::fprintf(stderr, "[FUZZ-DEBUG]   GROUP: failed to unpack group byte\n");
         return errorResponse(request, ccReqDataLenInvalid);
     }
     auto group = static_cast<Group>(bytes);
+    std::fprintf(stderr, "[FUZZ-DEBUG]   GROUP: group=0x%02x cmd=0x%02x\n", 
+                 static_cast<uint8_t>(group), static_cast<uint8_t>(request->ctx->cmd));
     // Set defining body code
     request->ctx->group = group;
     message::Response::ptr response =
@@ -315,9 +329,13 @@ message::Response::ptr executeIpmiOemCommand(message::Request::ptr request)
     uint24_t bytes;
     if (0 != request->payload.unpack(bytes))
     {
+        std::fprintf(stderr, "[FUZZ-DEBUG]   OEM: failed to unpack IANA bytes\n");
         return errorResponse(request, ccReqDataLenInvalid);
     }
     auto iana = static_cast<Iana>(bytes);
+
+    std::fprintf(stderr, "[FUZZ-DEBUG]   OEM: iana=0x%06x cmd=0x%02x\n", 
+                 static_cast<uint32_t>(iana), static_cast<uint8_t>(request->ctx->cmd));
 
     lg2::debug("unpack IANA {IANA}", "IANA", lg2::hex, iana);
 
@@ -332,14 +350,20 @@ message::Response::ptr executeIpmiOemCommand(message::Request::ptr request)
 message::Response::ptr executeIpmiCommand(message::Request::ptr request)
 {
     NetFn netFn = request->ctx->netFn;
+    Cmd cmd = request->ctx->cmd;
+    std::fprintf(stderr, "[FUZZ-DEBUG] executeIpmiCommand: NetFn=0x%02x Cmd=0x%02x\n", 
+                 static_cast<uint8_t>(netFn), static_cast<uint8_t>(cmd));
     if (netFnGroup == netFn)
     {
+        std::fprintf(stderr, "[FUZZ-DEBUG]   -> Dispatching to GROUP command\n");
         return executeIpmiGroupCommand(request);
     }
     else if (netFnOem == netFn)
     {
+        std::fprintf(stderr, "[FUZZ-DEBUG]   -> Dispatching to OEM command\n");
         return executeIpmiOemCommand(request);
     }
+    std::fprintf(stderr, "[FUZZ-DEBUG]   -> Dispatching to standard command\n");
     return executeIpmiCommandCommon(handlerMap, netFn, request);
 }
 
