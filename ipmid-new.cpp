@@ -299,8 +299,8 @@ message::Response::ptr executeIpmiCommandCommon(
     }
     std::fprintf(stderr, "[FUZZ-DEBUG]   COMMON: No handler found - returning ccInvalidCommand\n");
 
-    volatile int* p = nullptr;
-    *p = 0xdead;
+    // volatile int* p = nullptr;
+    // *p = 0xdead;
 
     return errorResponse(request, ccInvalidCommand);
 }
